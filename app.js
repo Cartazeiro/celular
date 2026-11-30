@@ -39,7 +39,7 @@ let editandoId = null;
 let tipo = { depor: true, rebaixa: false, fardo: false };
 
 const salvarLista = () => gravar("cz_lista", lista);
-const salvarProdutos = () => gravar("cz_produtos", produtos);
+const salvarProdutos = () => { indice = null; return gravar("cz_produtos", produtos); };
 const salvarConfig = () => gravar("cz_config", config);
 
 // pede ao Chrome para não apagar os dados quando faltar espaço
@@ -96,12 +96,27 @@ function aviso(texto, ms = 2600) {
 }
 
 // ------------------------------------------------------------------ cadastro de produtos
-function porEan(ean) { ean = soDigitos(ean); return ean ? produtos.find((p) => p.ean === ean) : null; }
-function porPlu(plu) {
-  plu = soDigitos(plu).replace(/^0+/, "");
-  return plu ? produtos.find((p) => soDigitos(p.plu).replace(/^0+/, "") === plu) : null;
+// O cadastro pode ter milhares de produtos (relatório do sistema importado no
+// PC), então a busca usa índices em vez de olhar um por um.
+let indice = null;
+const chavePlu = (plu) => soDigitos(plu).replace(/^0+/, "");
+function indices() {
+  if (!indice) {
+    indice = { ean: new Map(), plu: new Map(), desc: new Map() };
+    for (const p of produtos) indexar(p);
+  }
+  return indice;
 }
-function porDesc(desc) { desc = maiusculo(desc); return produtos.find((p) => p.desc === desc); }
+function indexar(p) {
+  if (!indice) return;
+  if (p.ean && !indice.ean.has(p.ean)) indice.ean.set(p.ean, p);
+  const k = chavePlu(p.plu);
+  if (k && !indice.plu.has(k)) indice.plu.set(k, p);
+  if (p.desc && !indice.desc.has(p.desc)) indice.desc.set(p.desc, p);
+}
+function porEan(ean) { ean = soDigitos(ean); return ean ? indices().ean.get(ean) || null : null; }
+function porPlu(plu) { plu = chavePlu(plu); return plu ? indices().plu.get(plu) || null : null; }
+function porDesc(desc) { desc = maiusculo(desc); return indices().desc.get(desc) || null; }
 
 function registrarProduto(ean, plu, desc) {
   ean = soDigitos(ean); plu = soDigitos(plu); desc = maiusculo(desc);
@@ -122,8 +137,10 @@ function mesclarProdutos(vindos) {
     if (!v || !v.desc || !(v.ean || v.plu)) continue;
     const meu = (v.ean && porEan(v.ean)) || (v.plu && porPlu(v.plu));
     if (!meu) {
-      produtos.push({ id: v.id || novoId(), ean: soDigitos(v.ean), plu: soDigitos(v.plu), desc: v.desc,
-        un: v.un || "", atualizado: v.atualizado || "" });
+      const novo = { id: v.id || novoId(), ean: soDigitos(v.ean), plu: soDigitos(v.plu), desc: v.desc,
+        un: v.un || "", atualizado: v.atualizado || "" };
+      produtos.push(novo);
+      indexar(novo);
       novos++;
     } else if ((v.atualizado || "") > (meu.atualizado || "")) {
       Object.assign(meu, { desc: v.desc, atualizado: v.atualizado });
@@ -223,11 +240,23 @@ const paraInput = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 const inputParaBr = (v) => { if (!v) return ""; const [a, m, d] = v.split("-"); return `${d}/${m}/${a}`; };
 const brParaInput = (v) => { if (!v) return ""; const [d, m, a] = v.split("/"); return `${a}-${m}-${d}`; };
 
+// Sugestões de nome: só as que batem com o que já foi digitado (no máximo 30),
+// para não travar o celular com milhares de produtos.
 function preencherDatalist() {
   const dl = $("lista-desc");
   dl.innerHTML = "";
-  [...new Set(produtos.map((p) => p.desc).filter(Boolean))].sort().forEach((d) => dl.appendChild(new Option(d)));
+  const t = maiusculo($("f-desc").value);
+  if (t.length < 2) return;
+  const achados = [];
+  for (const p of produtos) {
+    if (p.desc && p.desc.includes(t) && !achados.includes(p.desc)) {
+      achados.push(p.desc);
+      if (achados.length >= 30) break;
+    }
+  }
+  achados.sort().forEach((d) => dl.appendChild(new Option(d)));
 }
+$("f-desc").addEventListener("input", preencherDatalist);
 
 function marcarChip(nome, valor) {
   tipo[nome] = valor;
@@ -384,6 +413,9 @@ function buscarCodigo(qual) {
     if (p.plu && !$("f-plu").value) $("f-plu").value = p.plu;
     $("f-desc").value = p.desc;
     desenharPalavras();
+    // produto vendido no quilo já vem com "1 KG" (e volta para "1 UN" se for unidade)
+    const un = (p.un || "").toUpperCase();
+    if ((un === "KG" || un === "UN") && ["", "1 UN", "1 KG"].includes(maiusculo($("f-un").value))) $("f-un").value = "1 " + un;
     aviso.textContent = "✓ Produto do cadastro: " + p.desc;
     aviso.className = "dica ok";
   } else if (qual === "ean" && (valor.length === 13 || valor.length === 8) && !eanValido(valor)) {
@@ -500,10 +532,15 @@ $("salvar").addEventListener("click", () => {
 function desenharProdutos() {
   const filtro = maiusculo($("busca").value);
   const caixa = $("produtos");
-  const lista_p = produtos
+  const achados = produtos
     .filter((p) => !filtro || `${p.ean || ""} ${p.plu || ""} ${p.desc || ""}`.toUpperCase().includes(filtro))
     .sort((a, b) => (a.desc || "").localeCompare(b.desc || ""));
+  const MAXIMO = 100;          // com milhares de produtos, mostra só os primeiros; a busca acha o resto
+  const lista_p = achados.slice(0, MAXIMO);
   caixa.innerHTML = lista_p.length ? "" : `<p class="vazio">${produtos.length ? "Nada encontrado." : "Nenhum produto cadastrado ainda."}</p>`;
+  if (achados.length > MAXIMO) {
+    caixa.innerHTML = `<p class="vazio">${produtos.length} produtos no cadastro. Mostrando ${MAXIMO} de ${achados.length}: use a busca acima para achar o resto.</p>`;
+  }
   for (const p of lista_p) {
     const d = document.createElement("div");
     d.className = "produto";
@@ -554,7 +591,9 @@ async function enviar(destino) {
     const r = await fetch(`${destino.ponte}/sessao/${destino.sessao}/celular`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ itens: lista, produtos, enviado: agora(), versao: 1 }),
+      // só vão os produtos cadastrados ou acertados no celular (os que vieram
+      // do PC já estão lá; mandar o cadastro inteiro de volta seria pesado)
+      body: JSON.stringify({ itens: lista, produtos: produtos.filter((p) => p.atualizado), enviado: agora(), versao: 1 }),
     });
     const dados = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(dados.erro || `a ponte respondeu ${r.status}`);
