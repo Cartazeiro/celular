@@ -1,6 +1,6 @@
 // Guarda o app no celular para abrir mesmo sem internet.
 // Ao mudar qualquer arquivo do app, aumente a VERSAO para os celulares atualizarem.
-const VERSAO = "cartazeiro-celular-v6";
+const VERSAO = "cartazeiro-celular-v7";
 const ARQUIVOS = [
   "./",
   "./index.html",

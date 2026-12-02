@@ -16,6 +16,10 @@ const APELIDO = {
   "A6 Vertical (6 por A4)": "A6", "A5 Vertical (2 por A4)": "A5",
   "A4 / A3 Vertical (1 por folha)": "A4 ↕", "A4 / A3 Horizontal (1 por folha)": "A4 ↔",
 };
+const CURTO = {
+  "A6 Vertical (6 por A4)": "A6", "A5 Vertical (2 por A4)": "A5",
+  "A4 / A3 Vertical (1 por folha)": "A4 em pé", "A4 / A3 Horizontal (1 por folha)": "A4 deitado",
+};
 const FORMATOS_FARDO = ["A4 / A3 Vertical (1 por folha)", "A4 / A3 Horizontal (1 por folha)"];
 const FORMATOS_SEM_EXTRAS = ["A6 Vertical (6 por A4)"];
 const CABECALHOS = ["LEVE 2 PAGUE 1", "LEVE 3 PAGUE 2", "OFERTA", "SÓ HOJE", "IMPERDÍVEL",
@@ -170,13 +174,13 @@ function desenharLista() {
   $("vazio").classList.toggle("oculto", lista.length > 0);
   $("limpar").classList.toggle("oculto", lista.length === 0);
   const copias = lista.reduce((s, i) => s + (parseInt(i.quantidade) || 1), 0);
-  $("resumo").textContent = lista.length
-    ? `${lista.length} etiqueta${lista.length > 1 ? "s" : ""} · ${copias} cópia${copias > 1 ? "s" : ""}` : "";
+  $("contador").textContent = lista.length;
+  $("resumo").textContent = lista.length ? `${copias} cópia${copias > 1 ? "s" : ""} para imprimir` : "";
 
   for (const it of lista) {
     const c = document.createElement("div");
     c.className = "cartao";
-    const etiquetas = [`<span class="etq">${escapar(APELIDO[it.formato] || "A6")}</span>`];
+    const etiquetas = [`<span class="etq formato">${escapar(APELIDO[it.formato] || "A6")}</span>`];
     if (it.cabecalho) etiquetas.push(`<span class="etq preta">${escapar(it.cabecalho)}</span>`);
     if (it.promo_validade && it.promo_ate) etiquetas.push(`<span class="etq">Promo até ${escapar(it.promo_ate.slice(0, 5))}</span>`);
     if (it.e_rebaixa) etiquetas.push(`<span class="etq">Validade ${escapar(it.val)}</span>`);
@@ -227,6 +231,14 @@ $("ir-enviar").addEventListener("click", () => { prepararEnvio(); mostrar("tela-
 // ------------------------------------------------------------------ formulário
 const selFormato = $("f-formato");
 FORMATOS.forEach(([v, t]) => selFormato.add(new Option(t, v)));
+// A folha é escolhida em botões lado a lado; o <select> escondido guarda o valor
+for (const [v, t] of FORMATOS) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "segmento"; b.dataset.formato = v; b.textContent = CURTO[v] || t;
+  b.setAttribute("aria-label", t);
+  b.addEventListener("click", () => { selFormato.value = v; selFormato.dispatchEvent(new Event("change")); });
+  $("seg-formato").appendChild(b);
+}
 CABECALHOS.forEach((c) => $("lista-cab").appendChild(new Option(c)));
 
 for (const id of ["f-desc", "f-cab", "f-comp", "f-un", "f-un-fardo"]) {
@@ -265,12 +277,15 @@ function marcarChip(nome, valor) {
 
 function atualizarForm() {
   const formato = selFormato.value;
+  document.querySelectorAll("#seg-formato .segmento").forEach((b) =>
+    b.setAttribute("aria-pressed", b.dataset.formato === formato ? "true" : "false"));
   const aceitaFardo = FORMATOS_FARDO.includes(formato);
   if (!aceitaFardo && tipo.fardo) marcarChip("fardo", false);
-  $("t-fardo").disabled = !aceitaFardo;
+  // o que não vale para esse cartaz some da tela (em vez de ficar cinza)
+  $("t-fardo").classList.toggle("oculto", !aceitaFardo);
   const fardo = tipo.fardo;
-  $("t-depor").disabled = fardo;
-  $("t-rebaixa").disabled = fardo;
+  $("t-depor").classList.toggle("oculto", fardo);
+  $("t-rebaixa").classList.toggle("oculto", fardo);
   const depor = tipo.depor && !fardo;
   const rebaixa = tipo.rebaixa && !fardo;
 
@@ -278,22 +293,20 @@ function atualizarForm() {
   $("bloco-fardo").classList.toggle("oculto", !fardo);
   $("bloco-validade").classList.toggle("oculto", !rebaixa);
   $("campo-de").classList.toggle("oculto", !depor);
-  $("rot-por").textContent = depor ? "Preço POR" : "Preço";
+  $("rot-por").textContent = depor ? "Por (R$)" : "Preço (R$)";
 
+  // cabeçalho e complemento: o A6 não tem; os campos só aparecem quando ligados
   const semExtras = FORMATOS_SEM_EXTRAS.includes(formato);
-  $("f-tem-cab").disabled = semExtras;
-  $("f-tem-comp").disabled = semExtras;
-  $("aviso-a6").classList.toggle("oculto", !semExtras);
-  $("f-cab").disabled = semExtras || !$("f-tem-cab").checked;
-  $("f-estilo").disabled = $("f-cab").disabled;
-  $("f-comp").disabled = semExtras || !$("f-tem-comp").checked;
+  $("grupo-extras").classList.toggle("oculto", semExtras);
+  $("linha-cab").classList.toggle("oculto", !$("f-tem-cab").checked);
+  $("linha-comp").classList.toggle("oculto", !$("f-tem-comp").checked);
 
   // validade da promoção: não combina com rebaixa (que já tem a validade do produto)
   const podePromo = !rebaixa;
-  $("f-tem-promo").disabled = !podePromo;
-  $("aviso-promo").classList.toggle("oculto", podePromo);
+  $("grupo-promo").classList.toggle("oculto", !podePromo);
   const ligaPromo = podePromo && $("f-tem-promo").checked;
-  ["f-promo-de", "f-promo-ate", "f-estoque"].forEach((id) => ($(id).disabled = !ligaPromo));
+  $("linha-promo").classList.toggle("oculto", !ligaPromo);
+  $("bloco-extras-tudo").classList.toggle("oculto", semExtras && !podePromo);
   if (ligaPromo && !$("f-promo-de").value) {
     const hoje = new Date(), daqui2 = new Date(Date.now() + 2 * 864e5);
     $("f-promo-de").value = paraInput(hoje); $("f-promo-ate").value = paraInput(daqui2);
@@ -316,6 +329,12 @@ selFormato.addEventListener("change", () => { config.formato = selFormato.value;
   if (e.target.checked && id === "f-tem-comp") $("f-comp").focus();
 }));
 ["f-unit", "f-qtd-fardo"].forEach((id) => $(id).addEventListener("input", atualizarForm));
+function mudarCopias(d) {
+  const n = Math.min(999, Math.max(1, (parseInt($("f-qtd").value) || 1) + d));
+  $("f-qtd").value = n;
+}
+$("menos-copia").addEventListener("click", () => mudarCopias(-1));
+$("mais-copia").addEventListener("click", () => mudarCopias(1));
 $("f-estilo").addEventListener("change", () => { config.estilo = $("f-estilo").value; salvarConfig(); });
 
 // --- palavras da descrição: tocou, a palavra sai do cartaz (sabor, tamanho...) ---
@@ -393,11 +412,11 @@ function abrirForm(id) {
     $("f-promo-de").value = brParaInput(it.promo_de); $("f-promo-ate").value = brParaInput(it.promo_ate);
     $("f-estoque").checked = it.promo_estoque !== false;
     $("titulo-form").textContent = "Editar etiqueta";
-    $("salvar").textContent = "Salvar alterações";
+    $("salvar-texto").textContent = "Salvar alterações";
   } else {
     selFormato.value = config.formato;
     $("titulo-form").textContent = "Nova etiqueta";
-    $("salvar").textContent = "Adicionar à lista";
+    $("salvar-texto").textContent = "Adicionar à lista";
   }
   atualizarForm();
   mostrar("tela-form");
@@ -467,7 +486,7 @@ function lerForm() {
     estilo_cabecalho: $("f-estilo").value || "tarja",
     quantidade: Math.max(1, parseInt($("f-qtd").value) || 1), sel: true,
   };
-  const ligaPromo = !$("f-tem-promo").disabled && $("f-tem-promo").checked;
+  const ligaPromo = !(tipo.rebaixa && !tipo.fardo) && $("f-tem-promo").checked;
   Object.assign(item, {
     promo_validade: ligaPromo,
     promo_de: ligaPromo ? inputParaBr($("f-promo-de").value) : "",
