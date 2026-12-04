@@ -201,6 +201,11 @@ main { padding: 14px 12px 120px; max-width: 640px; margin: 0 auto; }
 .toast { position: fixed; left: 50%; bottom: calc(100px + env(safe-area-inset-bottom)); transform: translateX(-50%);
   background: var(--texto); color: #fff; padding: 12px 18px; border-radius: 12px; font-size: 15px; z-index: 30;
   max-width: 90vw; text-align: center; box-shadow: 0 6px 18px rgba(0,0,0,.22); }
+.loja-status { text-align: center; font-size: 12.5px; color: var(--suave); margin-top: 18px; line-height: 1.4; }
+.loja-status:empty { display: none; }
+.loja-status.ok { color: var(--verde); }
+.loja-status.falha { color: #B45309; }
+.loja-status button { margin-top: 6px; }
 .assinatura { text-align: center; font-size: 12px; color: var(--apagado); margin-top: 22px; line-height: 1.5; }
 </style>
 </head>
@@ -230,7 +235,8 @@ main { padding: 14px 12px 120px; max-width: 640px; margin: 0 auto; }
       <b>Nenhuma etiqueta ainda.</b><br>
       Toque em <b>Adicionar</b> e bipe o produto com a câmera.
     </div>
-    <p class="assinatura">Cartazeiro · desenvolvido por Iago Moraes · Loja 38 — Garanhuns<br>versão 7 (visual novo)</p>
+    <p class="loja-status" id="loja-status-lista"></p>
+    <p class="assinatura">Cartazeiro · desenvolvido por Iago Moraes · Loja 38 — Garanhuns<br>versão 9 (cadastro da loja)</p>
   </main>
   <button class="fab" id="novo">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -382,8 +388,9 @@ main { padding: 14px 12px 120px; max-width: 640px; margin: 0 auto; }
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.5" y2="16.5"/></svg>
       <input class="entrada busca" id="busca" placeholder="Procurar por EAN, PLU ou nome" autocomplete="off">
     </div>
+    <p class="loja-status" id="loja-status-produtos" style="margin:0 0 12px"></p>
     <div id="produtos"></div>
-    <p class="dica" style="text-align:center;margin-top:14px">Todo produto que você coloca na lista fica guardado aqui. Ao enviar para o PC, os dois cadastros se juntam.</p>
+    <p class="dica" style="text-align:center;margin-top:14px">Todo produto que você coloca na lista fica guardado aqui e vai para o cadastro da loja: o PC e os outros celulares recebem sozinhos (precisa de internet).</p>
   </main>
 </section>
 

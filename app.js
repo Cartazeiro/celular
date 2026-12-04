@@ -83,6 +83,17 @@ function eanValido(ean) {
   return (10 - (soma % 10)) % 10 === Number(ean.slice(-1));
 }
 
+/**
+ * Etiqueta de rebaixa (validade) do sistema da loja: EAN-13 "90" + loja + "00" +
+ * número da promoção (ex.: 9038002711823). Só serve no caixa: não tem o produto
+ * nem o preço dentro, então não dá para fazer cartaz com ele.
+ */
+function eEtiquetaRebaixa(codigo) {
+  const d = soDigitos(codigo);
+  return d.length === 13 && /^90\d\d00/.test(d) && eanValido(d);
+}
+const AVISO_REBAIXA = "⚠ Esse é o código da etiqueta de rebaixa (só serve no caixa). Bipe o código de barras da embalagem do produto.";
+
 /** Código interno impresso como EAN-13 cheio de zeros (0000000001724) vira 1724. */
 function limparCodigoLido(codigo) {
   const d = soDigitos(codigo);
@@ -122,6 +133,126 @@ function porEan(ean) { ean = soDigitos(ean); return ean ? indices().ean.get(ean)
 function porPlu(plu) { plu = chavePlu(plu); return plu ? indices().plu.get(plu) || null : null; }
 function porDesc(desc) { desc = maiusculo(desc); return indices().desc.get(desc) || null; }
 
+// ------------------------------------------------------------------ cadastro da loja
+// O cadastro fica guardado na ponte e é o mesmo no PC e em todos os celulares.
+// O celular entra nele na primeira vez que manda a lista pelo QR do PC (a
+// ponte devolve a chave da loja). Depois disso sincroniza sozinho: ao abrir o
+// app, ao voltar a internet e logo depois de cadastrar ou acertar um produto.
+let loja = Object.assign({ ponte: "", chave: "", desde: 0, enviados: {}, quando: "", erro: "" }, ler("cz_loja", {}));
+const salvarLoja = () => gravar("cz_loja", loja);
+let sincronizando = false, timerLoja = null, ultimaSinc = 0;
+
+function chaveProduto(p) {
+  let ean = soDigitos(p.ean);
+  if (eEtiquetaRebaixa(ean)) ean = "";
+  if (ean) return "e" + ean;
+  const plu = chavePlu(p.plu);
+  return plu ? "p" + plu : "";
+}
+function marcarEnviados(lista_p) {
+  for (const p of lista_p) { const k = chaveProduto(p); if (k) loja.enviados[k] = p.atualizado || ""; }
+}
+function pendentesLoja() {
+  const porChave = new Map();
+  for (const p of produtos) {
+    const k = chaveProduto(p);
+    if (!k || !p.desc) continue;
+    const outro = porChave.get(k);
+    if (!outro || (p.atualizado || "") > (outro.atualizado || "")) porChave.set(k, p);
+  }
+  const saida = [];
+  for (const [k, p] of porChave) {
+    if (loja.enviados[k] !== (p.atualizado || "")) {
+      saida.push({ ean: eEtiquetaRebaixa(p.ean) ? "" : soDigitos(p.ean), plu: soDigitos(p.plu), desc: p.desc,
+        un: p.un || "", atualizado: p.atualizado || "" });
+    }
+  }
+  return saida;
+}
+
+function mostrarLoja() {
+  let texto, classe = "";
+  if (!loja.chave) {
+    texto = "☁ Para usar o cadastro da loja (os mesmos produtos do PC e dos outros celulares), mande a lista uma vez pelo QR do PC.";
+  } else if (sincronizando) {
+    texto = "☁ Sincronizando o cadastro da loja…";
+  } else if (loja.erro) {
+    texto = `⚠ Cadastro da loja: ${loja.erro}`; classe = "falha";
+  } else {
+    texto = loja.quando ? `☁ Cadastro da loja sincronizado às ${loja.quando} · ${produtos.length} produtos` : "☁ Cadastro da loja ligado";
+    classe = "ok";
+  }
+  for (const id of ["loja-status-lista", "loja-status-produtos"]) {
+    const el = $(id);
+    if (!el) continue;
+    el.className = "loja-status " + classe;
+    el.textContent = texto;
+    if (loja.chave && !sincronizando && id === "loja-status-produtos") {
+      const b = document.createElement("button");
+      b.className = "link"; b.textContent = "Sincronizar agora";
+      b.addEventListener("click", () => sincronizarLoja(true));
+      el.appendChild(document.createElement("br")); el.appendChild(b);
+    }
+  }
+}
+
+async function pedirLoja(caminho, opcoes) {
+  const r = await fetch(`${loja.ponte}/cadastro/${loja.chave}${caminho}`, opcoes);
+  const dados = await r.json().catch(() => ({}));
+  if (r.status === 404 || (r.status === 400 && /Endereço/.test(dados.erro || ""))) throw new Error("a ponte ainda não tem o cadastro da loja (atualize o Worker).");
+  if (!r.ok) throw new Error(dados.erro || `a ponte respondeu ${r.status}`);
+  return dados;
+}
+
+async function sincronizarLoja(pediu = false) {
+  if (!loja.chave || !loja.ponte || sincronizando) return;
+  if (!navigator.onLine) { loja.erro = "sem internet, sincroniza quando voltar."; mostrarLoja(); return; }
+  sincronizando = true; mostrarLoja();
+  let novos = 0;
+  try {
+    // 1) pega o que mudou nos outros aparelhos
+    for (let vez = 0; vez < 50; vez++) {
+      const d = await pedirLoja(`?desde=${loja.desde || 0}`);
+      const vindos = (d.produtos || []).filter((p) => !eEtiquetaRebaixa(p.ean));
+      if (vindos.length) { novos += mesclarProdutos(vindos); marcarEnviados(vindos); }
+      loja.desde = d.ate || loja.desde;
+      salvarLoja();
+      if (!d.mais) break;
+    }
+    // 2) manda o que mudou aqui
+    const envio = pendentesLoja();
+    for (let i = 0; i < envio.length; i += 1000) {
+      const parte = envio.slice(i, i + 1000);
+      await pedirLoja("", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ produtos: parte }) });
+      marcarEnviados(parte);
+      salvarLoja();
+    }
+    loja.quando = agora().slice(11);
+    loja.erro = "";
+    if (novos && pediu !== "silencio") aviso(novos > 1 ? `Chegaram ${novos} produtos do cadastro da loja` : "Chegou 1 produto do cadastro da loja");
+  } catch (e) {
+    const semRede = !navigator.onLine || /fetch|network|Failed/i.test(e.message);
+    loja.erro = semRede ? "sem internet, sincroniza quando voltar." : e.message;
+  } finally {
+    sincronizando = false;
+    ultimaSinc = Date.now();
+    salvarLoja();
+    mostrarLoja();
+    if (novos && !$("tela-produtos").classList.contains("oculto")) desenharProdutos();
+    if (novos) preencherDatalist();
+  }
+}
+/** Mexeu no cadastro: sincroniza daqui a pouco (junta várias mudanças numa vez). */
+function agendarLoja() {
+  if (!loja.chave) return;
+  clearTimeout(timerLoja);
+  timerLoja = setTimeout(() => sincronizarLoja("silencio"), 4000);
+}
+window.addEventListener("online", () => sincronizarLoja("silencio"));
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && Date.now() - ultimaSinc > 2 * 60 * 1000) sincronizarLoja("silencio");
+});
+
 function registrarProduto(ean, plu, desc) {
   ean = soDigitos(ean); plu = soDigitos(plu); desc = maiusculo(desc);
   if (!(ean || plu) || !desc) return;
@@ -132,6 +263,7 @@ function registrarProduto(ean, plu, desc) {
   p.desc = desc;
   p.atualizado = agora();
   salvarProdutos();
+  agendarLoja();
 }
 
 /** Junta o cadastro que veio do PC com o do celular (fica o mais recente). */
@@ -225,7 +357,7 @@ $("limpar").addEventListener("click", () => {
   }
 });
 $("novo").addEventListener("click", () => abrirForm(null));
-$("ir-produtos").addEventListener("click", () => { desenharProdutos(); mostrar("tela-produtos"); });
+$("ir-produtos").addEventListener("click", () => { desenharProdutos(); mostrarLoja(); mostrar("tela-produtos"); });
 $("ir-enviar").addEventListener("click", () => { prepararEnvio(); mostrar("tela-enviar"); });
 
 // ------------------------------------------------------------------ formulário
@@ -426,6 +558,13 @@ function buscarCodigo(qual) {
   const aviso = $("aviso-codigo");
   const valor = soDigitos($(qual === "ean" ? "f-ean" : "f-plu").value);
   if (!valor) return null;
+  if (qual === "ean" && eEtiquetaRebaixa(valor) && !porEan(valor)) {
+    $("f-ean").value = "";
+    aviso.textContent = AVISO_REBAIXA;
+    aviso.className = "dica alerta";
+    setTimeout(() => $("f-ean").focus(), 50);
+    return null;
+  }
   const p = qual === "ean" ? porEan(valor) : porPlu(valor);
   if (p) {
     if (p.ean && !$("f-ean").value) $("f-ean").value = p.ean;
@@ -477,6 +616,10 @@ function lerForm() {
   const desc = maiusculo($("f-desc").value);
   if (!desc) return erro("f-desc", "Preencha a descrição do produto.");
   if (palavrasDe(desc).every((p) => palavrasFora.has(p))) return erro("f-desc", "Deixe pelo menos uma palavra no cartaz.");
+  if (eEtiquetaRebaixa($("f-ean").value) && !porEan($("f-ean").value)) {
+    $("f-ean").value = "";
+    return erro("f-ean", "Esse é o código da etiqueta de rebaixa (só serve no caixa). Bipe o código da embalagem.");
+  }
   const formato = selFormato.value;
   const semExtras = FORMATOS_SEM_EXTRAS.includes(formato);
   const item = {
@@ -576,7 +719,7 @@ $("produtos").addEventListener("click", (e) => {
   if (r) {
     const p = produtos.find((q) => q.id === r.dataset.renomear);
     const novo = p && prompt("Descrição do produto:", p.desc);
-    if (novo && maiusculo(novo)) { p.desc = maiusculo(novo); p.atualizado = agora(); salvarProdutos(); desenharProdutos(); }
+    if (novo && maiusculo(novo)) { p.desc = maiusculo(novo); p.atualizado = agora(); salvarProdutos(); desenharProdutos(); agendarLoja(); }
   }
   if (x) {
     const p = produtos.find((q) => q.id === x.dataset.remover);
@@ -617,9 +760,18 @@ async function enviar(destino) {
     const dados = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(dados.erro || `a ponte respondeu ${r.status}`);
     const novos = mesclarProdutos(dados.produtos_pc);
+    marcarEnviados(dados.produtos_pc || []);
+    const entrouNaLoja = dados.loja && /^[A-Za-z0-9_-]{24,64}$/.test(dados.loja) && dados.loja !== loja.chave;
+    if (dados.loja && /^[A-Za-z0-9_-]{24,64}$/.test(dados.loja)) {
+      if (entrouNaLoja) loja = { ponte: destino.ponte, chave: dados.loja, desde: 0, enviados: {}, quando: "", erro: "" };
+      else loja.ponte = destino.ponte;
+      salvarLoja();
+      sincronizarLoja();
+    }
     const n = lista.length;
     caixa.innerHTML = `<div class="resultado ok">✓ Enviado! ${n} etiqueta${n !== 1 ? "s" : ""} já ${n !== 1 ? "devem estar" : "deve estar"} aparecendo no PC.
       ${novos ? `<br>${novos > 1 ? `Vieram ${novos} produtos novos` : "Veio 1 produto novo"} do cadastro do PC.` : ""}
+      ${entrouNaLoja ? `<br>☁ Este celular agora usa o cadastro da loja: os produtos ficam iguais no PC e nos outros celulares, sozinhos.` : ""}
       ${n ? `<button class="btn" id="limpar-depois">Limpar a lista do celular</button>` : ""}</div>`;
     const b = $("limpar-depois");
     if (b) b.addEventListener("click", () => { lista = []; salvarLista(); aviso("Lista limpa"); history.back(); });
@@ -715,6 +867,8 @@ $("lanterna").addEventListener("click", async () => {
 
 // ------------------------------------------------------------------ início
 desenharLista();
+mostrarLoja();
+setTimeout(() => sincronizarLoja("silencio"), 1500);
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((r) => r.update()).catch(() => {}));
 }
