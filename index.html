@@ -236,7 +236,7 @@ main { padding: 14px 12px 120px; max-width: 640px; margin: 0 auto; }
       Toque em <b>Adicionar</b> e bipe o produto com a câmera.
     </div>
     <p class="loja-status" id="loja-status-lista"></p>
-    <p class="assinatura">Cartazeiro · desenvolvido por Iago Moraes · Loja 38 — Garanhuns<br>versão 9 (cadastro da loja)</p>
+    <p class="assinatura">Cartazeiro · desenvolvido por Iago Moraes · Loja 38 — Garanhuns<br>versão 10 (rebaixa sem código)</p>
   </main>
   <button class="fab" id="novo">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -252,7 +252,18 @@ main { padding: 14px 12px 120px; max-width: 640px; margin: 0 auto; }
   </header>
   <main>
     <div class="bloco">
+      <h2>Tipo de cartaz</h2>
+      <div class="chips">
+        <button class="chip" id="t-depor" aria-pressed="true">De / Por</button>
+        <button class="chip" id="t-rebaixa" aria-pressed="false">Rebaixa</button>
+        <button class="chip" id="t-fardo" aria-pressed="false">Caixa / Fardo</button>
+      </div>
+      <p class="dica oculto" id="nota-rebaixa">Cartaz de rebaixa sai sem código de barras e sem PLU: no caixa o produto passa pela etiqueta de rebaixa. Escreva o nome como está na etiqueta.</p>
+    </div>
+
+    <div class="bloco">
       <h2>Produto</h2>
+      <div id="bloco-codigos">
       <div class="campo">
         <label for="f-ean">EAN (código de barras)</label>
         <div class="com-botao">
@@ -266,6 +277,7 @@ main { padding: 14px 12px 120px; max-width: 640px; margin: 0 auto; }
       <div class="campo">
         <label for="f-plu">PLU (código interno)</label>
         <input class="entrada" id="f-plu" inputmode="numeric" maxlength="10" placeholder="Ex.: 22443" autocomplete="off">
+      </div>
       </div>
       <div class="campo">
         <label for="f-desc">Descrição</label>
@@ -283,12 +295,6 @@ main { padding: 14px 12px 120px; max-width: 640px; margin: 0 auto; }
       <h2>Folha</h2>
       <div class="segmentos" id="seg-formato"></div>
       <select id="f-formato" class="oculto" aria-hidden="true"></select>
-      <h2 class="segundo">Tipo de cartaz</h2>
-      <div class="chips">
-        <button class="chip" id="t-depor" aria-pressed="true">De / Por</button>
-        <button class="chip" id="t-rebaixa" aria-pressed="false">Rebaixa</button>
-        <button class="chip" id="t-fardo" aria-pressed="false">Caixa / Fardo</button>
-      </div>
     </div>
 
     <div class="bloco">

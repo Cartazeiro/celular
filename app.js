@@ -390,7 +390,7 @@ function preencherDatalist() {
   const dl = $("lista-desc");
   dl.innerHTML = "";
   const t = maiusculo($("f-desc").value);
-  if (t.length < 2) return;
+  if (t.length < 2 || (tipo.rebaixa && !tipo.fardo)) return;
   const achados = [];
   for (const p of produtos) {
     if (p.desc && p.desc.includes(t) && !achados.includes(p.desc)) {
@@ -420,6 +420,14 @@ function atualizarForm() {
   $("t-rebaixa").classList.toggle("oculto", fardo);
   const depor = tipo.depor && !fardo;
   const rebaixa = tipo.rebaixa && !fardo;
+  // rebaixa: sem EAN/PLU e sem puxar nada do cadastro (no caixa vale a etiqueta de rebaixa)
+  $("bloco-codigos").classList.toggle("oculto", rebaixa);
+  $("nota-rebaixa").classList.toggle("oculto", !rebaixa);
+  if (rebaixa) {
+    $("f-ean").value = ""; $("f-plu").value = "";
+    $("aviso-codigo").textContent = ""; $("aviso-codigo").className = "dica";
+    $("lista-desc").innerHTML = "";
+  }
 
   $("bloco-precos").classList.toggle("oculto", fardo);
   $("bloco-fardo").classList.toggle("oculto", !fardo);
@@ -588,6 +596,7 @@ function buscarCodigo(qual) {
 $("f-ean").addEventListener("change", () => buscarCodigo("ean"));
 $("f-plu").addEventListener("change", () => buscarCodigo("plu"));
 $("f-desc").addEventListener("change", () => {
+  if (tipo.rebaixa && !tipo.fardo) return;
   const p = porDesc($("f-desc").value);
   if (p) { if (p.ean && !$("f-ean").value) $("f-ean").value = p.ean; if (p.plu && !$("f-plu").value) $("f-plu").value = p.plu; }
 });
@@ -616,6 +625,8 @@ function lerForm() {
   const desc = maiusculo($("f-desc").value);
   if (!desc) return erro("f-desc", "Preencha a descrição do produto.");
   if (palavrasDe(desc).every((p) => palavrasFora.has(p))) return erro("f-desc", "Deixe pelo menos uma palavra no cartaz.");
+  const semCodigos = tipo.rebaixa && !tipo.fardo;
+  if (semCodigos) { $("f-ean").value = ""; $("f-plu").value = ""; }
   if (eEtiquetaRebaixa($("f-ean").value) && !porEan($("f-ean").value)) {
     $("f-ean").value = "";
     return erro("f-ean", "Esse é o código da etiqueta de rebaixa (só serve no caixa). Bipe o código da embalagem.");
