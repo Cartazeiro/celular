@@ -883,10 +883,34 @@ $("lanterna").addEventListener("click", async () => {
   try { await fluxo.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: lanternaLigada }] }); } catch (e) {}
 });
 
+// ------------------------------------------------------------------ convite da loja
+// O QR "Ainda não tem o Cartazeiro no celular?" do PC abre o app com
+// #loja=<chave>&ponte=<endereço>. Fica depois do "#" para não ir para o
+// servidor do site. O celular já entra no cadastro da loja e puxa os produtos.
+function lerConviteDaLoja() {
+  if (!location.hash || location.hash.length < 10) return false;
+  const p = new URLSearchParams(location.hash.slice(1));
+  const chave = p.get("loja") || "";
+  const ponte = (p.get("ponte") || "").replace(/\/+$/, "");
+  // tira da barra de endereço (não fica no histórico nem vai junto se copiarem o link)
+  history.replaceState(null, "", location.pathname + location.search);
+  if (!/^[A-Za-z0-9_-]{24,64}$/.test(chave) || !/^https?:\/\/[^\s/]+/.test(ponte)) return false;
+  if (chave === loja.chave && ponte === loja.ponte) return false;
+  loja = { ponte, chave, desde: 0, enviados: {}, quando: "", erro: "" };
+  salvarLoja();
+  return true;
+}
+
 // ------------------------------------------------------------------ início
+const entrouPeloConvite = lerConviteDaLoja();
 desenharLista();
 mostrarLoja();
-setTimeout(() => sincronizarLoja("silencio"), 1500);
+if (entrouPeloConvite) {
+  aviso("☁ Este celular entrou no cadastro da loja. Puxando os produtos…");
+  sincronizarLoja(true);
+} else {
+  setTimeout(() => sincronizarLoja("silencio"), 1500);
+}
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((r) => r.update()).catch(() => {}));
 }
