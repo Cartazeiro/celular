@@ -236,7 +236,7 @@ main { padding: 14px 12px 120px; max-width: 640px; margin: 0 auto; }
       Toque em <b>Adicionar</b> e bipe o produto com a câmera.
     </div>
     <p class="loja-status" id="loja-status-lista"></p>
-    <p class="assinatura">Cartazeiro · desenvolvido por Iago Moraes · Loja 38 — Garanhuns<br>versão 10 (rebaixa sem código)</p>
+    <p class="assinatura">Cartazeiro · desenvolvido por Iago Moraes · Loja 38 — Garanhuns<br>versão 11 (validade no cartaz normal)</p>
   </main>
   <button class="fab" id="novo">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -327,6 +327,7 @@ main { padding: 14px 12px 120px; max-width: 640px; margin: 0 auto; }
         <input class="entrada oculto" id="f-total" inputmode="decimal" placeholder="41,88" style="margin-top:8px">
       </div>
 
+      <label class="liga oculto" id="grupo-val-produto" style="margin-top:12px"><span>Validade do produto<small>Preço baixado no próprio sistema (sem etiqueta de rebaixa): sai a faixa VALIDADE e o cartaz continua com código de barras e PLU</small></span><input type="checkbox" id="f-tem-val"></label>
       <div class="campo oculto" id="bloco-validade" style="margin-top:12px">
         <label for="f-val">Validade do produto</label>
         <input class="entrada" id="f-val" type="date">

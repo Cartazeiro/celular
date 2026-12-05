@@ -315,7 +315,7 @@ function desenharLista() {
     const etiquetas = [`<span class="etq formato">${escapar(APELIDO[it.formato] || "A6")}</span>`];
     if (it.cabecalho) etiquetas.push(`<span class="etq preta">${escapar(it.cabecalho)}</span>`);
     if (it.promo_validade && it.promo_ate) etiquetas.push(`<span class="etq">Promo até ${escapar(it.promo_ate.slice(0, 5))}</span>`);
-    if (it.e_rebaixa) etiquetas.push(`<span class="etq">Validade ${escapar(it.val)}</span>`);
+    if (it.e_rebaixa || it.com_validade) etiquetas.push(`<span class="etq">Validade ${escapar(it.val)}</span>`);
     if (it.e_fardo) etiquetas.push(`<span class="etq">Caixa ${escapar(it.qtd_fardo)} ${escapar(it.un)}</span>`);
     if ((parseInt(it.quantidade) || 1) > 1) etiquetas.push(`<span class="etq">${it.quantidade} cópias</span>`);
     const codigos = [it.ean, it.plu ? "PLU " + it.plu : ""].filter(Boolean).join(" · ");
@@ -431,7 +431,10 @@ function atualizarForm() {
 
   $("bloco-precos").classList.toggle("oculto", fardo);
   $("bloco-fardo").classList.toggle("oculto", !fardo);
-  $("bloco-validade").classList.toggle("oculto", !rebaixa);
+  // Normal / De-Por podem levar a validade do produto (preço baixado pelo sistema, com código)
+  const comValidade = !rebaixa && !fardo && $("f-tem-val").checked;
+  $("grupo-val-produto").classList.toggle("oculto", rebaixa || fardo);
+  $("bloco-validade").classList.toggle("oculto", !(rebaixa || comValidade));
   $("campo-de").classList.toggle("oculto", !depor);
   $("rot-por").textContent = depor ? "Por (R$)" : "Preço (R$)";
 
@@ -442,7 +445,7 @@ function atualizarForm() {
   $("linha-comp").classList.toggle("oculto", !$("f-tem-comp").checked);
 
   // validade da promoção: não combina com rebaixa (que já tem a validade do produto)
-  const podePromo = !rebaixa;
+  const podePromo = !rebaixa && !comValidade;
   $("grupo-promo").classList.toggle("oculto", !podePromo);
   const ligaPromo = podePromo && $("f-tem-promo").checked;
   $("linha-promo").classList.toggle("oculto", !ligaPromo);
@@ -462,7 +465,7 @@ function atualizarForm() {
 ["depor", "rebaixa", "fardo"].forEach((n) =>
   $("t-" + n).addEventListener("click", () => { marcarChip(n, !tipo[n]); atualizarForm(); }));
 selFormato.addEventListener("change", () => { config.formato = selFormato.value; salvarConfig(); atualizarForm(); });
-["f-tem-promo"].forEach((id) => $(id).addEventListener("change", atualizarForm));
+["f-tem-promo", "f-tem-val"].forEach((id) => $(id).addEventListener("change", atualizarForm));
 ["f-tem-cab", "f-tem-comp", "f-total-manual"].forEach((id) => $(id).addEventListener("change", (e) => {
   atualizarForm();
   if (e.target.checked && id === "f-tem-cab") $("f-cab").focus();
@@ -512,6 +515,7 @@ function limparForm() {
   for (const id of ["f-ean", "f-plu", "f-desc", "f-cab", "f-comp", "f-de", "f-por", "f-unit", "f-total", "f-val"]) $(id).value = "";
   $("f-un").value = "1 UN"; $("f-un-fardo").value = "UN"; $("f-qtd-fardo").value = "12"; $("f-qtd").value = "1";
   $("f-tem-cab").checked = false; $("f-tem-comp").checked = false; $("f-total-manual").checked = false;
+  $("f-tem-val").checked = false;
   $("f-estilo").value = config.estilo || "tarja";
   document.querySelectorAll(".entrada.erro").forEach((el) => el.classList.remove("erro"));
   $("aviso-codigo").textContent = ""; $("aviso-codigo").className = "dica";
@@ -539,6 +543,7 @@ function abrirForm(id) {
     marcarChip("fardo", !!it.e_fardo);
     marcarChip("depor", !!it.de);
     marcarChip("rebaixa", !!it.e_rebaixa);
+    $("f-tem-val").checked = !!it.com_validade && !it.e_rebaixa;
     if (it.e_fardo) {
       $("f-qtd-fardo").value = it.qtd_fardo || 12; $("f-un-fardo").value = it.un || "UN"; $("f-unit").value = it.preco_unit || "";
       const calc = numPreco(precoNum(it.preco_unit) * (parseInt(it.qtd_fardo) || 1));
@@ -640,7 +645,8 @@ function lerForm() {
     estilo_cabecalho: $("f-estilo").value || "tarja",
     quantidade: Math.max(1, parseInt($("f-qtd").value) || 1), sel: true,
   };
-  const ligaPromo = !(tipo.rebaixa && !tipo.fardo) && $("f-tem-promo").checked;
+  const comValidade = !tipo.rebaixa && !tipo.fardo && $("f-tem-val").checked;
+  const ligaPromo = !(tipo.rebaixa && !tipo.fardo) && !comValidade && $("f-tem-promo").checked;
   Object.assign(item, {
     promo_validade: ligaPromo,
     promo_de: ligaPromo ? inputParaBr($("f-promo-de").value) : "",
@@ -668,13 +674,14 @@ function lerForm() {
     if (precoNum(de) <= precoNum(por)) return erro("f-de", "O preço DE precisa ser maior que o POR.");
   }
   let val = "";
-  if (tipo.rebaixa) {
+  if (tipo.rebaixa || comValidade) {
     const v = $("f-val").value;
     if (!v) return erro("f-val", "Escolha a data de validade (ou desligue a Validade).");
     const [a, m, d] = v.split("-");
     val = `${d}/${m}/${a}`;
   }
-  return Object.assign(item, { de, por, un: maiusculo($("f-un").value), val, e_rebaixa: tipo.rebaixa, e_fardo: false });
+  return Object.assign(item, { de, por, un: maiusculo($("f-un").value), val, e_rebaixa: tipo.rebaixa,
+    com_validade: comValidade, e_fardo: false });
 }
 
 $("salvar").addEventListener("click", () => {
