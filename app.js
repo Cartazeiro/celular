@@ -140,6 +140,9 @@ function porDesc(desc) { desc = maiusculo(desc); return indices().desc.get(desc)
 // app, ao voltar a internet e logo depois de cadastrar ou acertar um produto.
 let loja = Object.assign({ ponte: "", chave: "", desde: 0, enviados: {}, quando: "", erro: "" }, ler("cz_loja", {}));
 const salvarLoja = () => gravar("cz_loja", loja);
+// v13: o celular passou a completar o EAN/PLU que faltava (antes ignorava se a
+// data fosse igual, como nos produtos do relatório). Pega o cadastro todo uma vez.
+if (loja.chave && loja.revisao !== 13) { loja.desde = 0; loja.revisao = 13; salvarLoja(); }
 let sincronizando = false, timerLoja = null, ultimaSinc = 0;
 
 function chaveProduto(p) {
@@ -278,10 +281,21 @@ function mesclarProdutos(vindos) {
       produtos.push(novo);
       indexar(novo);
       novos++;
-    } else if ((v.atualizado || "") > (meu.atualizado || "")) {
-      Object.assign(meu, { desc: v.desc, atualizado: v.atualizado });
-      if (v.ean) meu.ean = soDigitos(v.ean);
-      if (v.plu) meu.plu = soDigitos(v.plu);
+    } else {
+      const ean = soDigitos(v.ean), plu = soDigitos(v.plu);
+      if ((v.atualizado || "") > (meu.atualizado || "")) {
+        Object.assign(meu, { desc: v.desc, atualizado: v.atualizado });
+        if (v.un) meu.un = v.un;
+        if (ean) meu.ean = ean;
+        if (plu) meu.plu = plu;
+      } else {
+        // mais antigo ou da mesma data (o relatório do sistema vem sem data):
+        // o nome daqui fica, mas o código que faltava entra
+        if (ean && !meu.ean) meu.ean = ean;
+        if (plu && !meu.plu) meu.plu = plu;
+        if (v.un && !meu.un) meu.un = v.un;
+      }
+      indexar(meu);
     }
   }
   salvarProdutos();
