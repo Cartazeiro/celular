@@ -1,6 +1,6 @@
 // Guarda o app no celular para abrir mesmo sem internet.
 // Ao mudar qualquer arquivo do app, aumente a VERSAO para os celulares atualizarem.
-const VERSAO = "cartazeiro-celular-v13";
+const VERSAO = "cartazeiro-celular-v14";
 const ARQUIVOS = [
   "./",
   "./index.html",
@@ -8,6 +8,7 @@ const ARQUIVOS = [
   "./manifest.webmanifest",
   "./icones/icon-192.png",
   "./icones/icon-512.png",
+  "./icones/clube.png",
 ];
 
 self.addEventListener("install", (e) => {
